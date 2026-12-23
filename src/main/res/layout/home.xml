@@ -1,0 +1,12 @@
+<merge xmlns:android="http://schemas.android.com/apk/res/android">
+    <ru.maxlauncher.AppGrid android:id="@+id/apps" android:background="#000000"
+        android:layout_width="match_parent" android:layout_height="match_parent"/>
+    <ru.maxlauncher.WatchView android:id="@+id/watch" android:background="#000000" android:visibility="gone"
+        android:layout_width="match_parent" android:layout_height="match_parent"/>
+    <FrameLayout android:id="@+id/panel" android:background="#000000" android:visibility="gone"
+        android:layout_width="match_parent" android:layout_height="match_parent"/>
+    <ru.maxlauncher.Flashlight android:id="@+id/flashlight" android:background="#FFFFFF"
+        android:visibility="gone" android:keepScreenOn="true"
+        android:contentDescription="@string/flashlight_close"
+        android:layout_width="match_parent" android:layout_height="match_parent"/>
+</merge>
