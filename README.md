@@ -4,6 +4,12 @@
 
 **[Скачать последнюю версию](https://github.com/Valartex/MaxLauncher/releases/latest)**
 
+## Скриншоты
+
+| Циферблат | Приложения | Быстрые настройки | Настройки лаунчера |
+| :---: | :---: | :---: | :---: |
+| <img src="screenshots/1.9.1/watch.png" alt="Циферблат Max Launcher" width="180"> | <img src="screenshots/1.9.1/apps.png" alt="Меню приложений со счётчиками звонков и SMS" width="180"> | <img src="screenshots/1.7/shade.png" alt="Шторка быстрых настроек" width="180"> | <img src="screenshots/1.9.1/settings.png" alt="Настройки Max Launcher" width="180"> |
+
 ## Возможности
 
 - 23 циферблата с переключением колёсиком и выбором через галерею.
