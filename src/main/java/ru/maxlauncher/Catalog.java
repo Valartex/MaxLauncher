@@ -17,8 +17,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 final class Catalog {
-    private static final String BACK_APP = "backApp";
-
     static final class App {
         final ComponentName component;
         final String id, label;
@@ -104,7 +102,6 @@ final class Catalog {
                                 all.add(app);
                 }
                 for (App app : sorted) if (found.containsKey(app.id)) all.add(app);
-                if (prefs.contains(BACK_APP) && backApp() == null) setBackApp(null);
                 activity.catalogChanged();
             });
         });
@@ -124,22 +121,9 @@ final class Catalog {
 
     boolean isHidden(App app) { return hidden.contains(app.id); }
 
-    App backApp() {
-        String id = prefs.getString(BACK_APP, null);
-        if (id == null || hidden.contains(id)) return null;
-        for (App app : all) if (app.id.equals(id)) return app;
-        return null;
-    }
-
-    void setBackApp(App app) {
-        prefs.edit().putString(BACK_APP, app == null ? null : app.id).apply();
-    }
-
     void toggle(App app) {
         if (!hidden.remove(app.id)) hidden.add(app.id);
-        SharedPreferences.Editor editor = prefs.edit().putStringSet("hidden", new HashSet<>(hidden));
-        if (hidden.contains(app.id) && app.id.equals(prefs.getString(BACK_APP, null))) editor.remove(BACK_APP);
-        editor.apply();
+        prefs.edit().putStringSet("hidden", new HashSet<>(hidden)).apply();
     }
 
     void move(App app, int to) {

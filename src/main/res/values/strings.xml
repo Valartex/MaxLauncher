@@ -13,9 +13,6 @@
     <string name="save_error">Не удалось сохранить PIN</string>
     <string name="wrong_pin">Неверный PIN</string>
     <string name="apps">Приложения</string>
-    <string name="back_hold">Удержание «Назад»</string>
-    <string name="back_none">Не назначено</string>
-    <string name="back_selected">✓  %1$s</string>
     <string name="change_pin">Изменить PIN</string>
     <string name="show_app">Показать в меню</string>
     <string name="hide_app">Скрыть из меню</string>

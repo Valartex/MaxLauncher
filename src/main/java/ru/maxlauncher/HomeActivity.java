@@ -30,8 +30,6 @@ public final class HomeActivity extends Activity {
     private Flashlight flashlight;
     private final Runnable releaseScreen = () -> getWindow().getDecorView().setKeepScreenOn(false);
     private boolean transitioning, enteringMenu, trackingShade, pullingShade;
-    private boolean trackingBack, backHandled;
-    private final Runnable backTimeout = this::launchBackApp;
     private float shadeX,shadeY;
     Weather weather;
     private static final int LOCATION_REQUEST=3, APP_INFO_REQUEST=4;
@@ -42,7 +40,7 @@ public final class HomeActivity extends Activity {
     private ScrollView scroll;
     private Runnable previous;
     private boolean unlocked, entering, busy;
-    private boolean viewingAppInfo, listingApps, choosingBackApp;
+    private boolean viewingAppInfo, listingApps;
     private String editingId;
     private String digits = "", pending;
     private int session, listPosition;
@@ -52,7 +50,7 @@ public final class HomeActivity extends Activity {
     private final BroadcastReceiver changes = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
-                cancelHolds();
+                stopCrownHold();
                 flashlight.turnOff();
                 weather.location.cancel();
                 resumeLocation=false;
@@ -155,7 +153,7 @@ public final class HomeActivity extends Activity {
     }
 
     @Override protected void onPause() {
-        cancelHolds();
+        stopCrownHold();
         flashlight.turnOff();
         weather.location.cancel();
         crown.active(false);
@@ -183,7 +181,7 @@ public final class HomeActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        cancelHolds();
+        stopCrownHold();
         if (flashlight.lit()) closeFlashlight();
         closePanel();
         shade.dismiss(false);
@@ -201,7 +199,7 @@ public final class HomeActivity extends Activity {
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN |
                     View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
             refresh();
-        } else cancelHolds();
+        } else stopCrownHold();
     }
 
     void catalogChanged() {
@@ -219,10 +217,6 @@ public final class HomeActivity extends Activity {
                 }
             }
             apps();
-        } else if (choosingBackApp) {
-            int offset = scroll.getScrollY();
-            backAppPage();
-            restoreScroll(offset);
         } else if (listingApps) {
             listPosition = scroll.getScrollY();
             apps();
@@ -342,49 +336,6 @@ public final class HomeActivity extends Activity {
         Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
     }
 
-    private boolean canLaunchBackApp() {
-        return hasWindowFocus() && !transitioning && !inPanel() && !shade.opened()
-                && !flashlight.lit() && !watch.gallery()
-                && getSystemService(PowerManager.class).isInteractive()
-                && !getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
-    }
-
-    private void cancelBack() {
-        if (trackingBack) grid.removeCallbacks(backTimeout);
-        trackingBack = backHandled = false;
-    }
-
-    private void launchBackApp() {
-        if (!trackingBack || backHandled) return;
-        backHandled = true;
-        if (!canLaunchBackApp()) return;
-        Catalog.App app = catalog.backApp();
-        if (app != null) launch(app);
-    }
-
-    private boolean handleBackKey(KeyEvent event) {
-        if (event.getAction() == KeyEvent.ACTION_DOWN) {
-            if (event.getRepeatCount() == 0) {
-                cancelBack();
-                if (catalog.backApp() == null || !canLaunchBackApp()) return false;
-                trackingBack = true;
-                // Некоторые прошивки передают только нажатие и отпускание без повторов.
-                grid.postDelayed(backTimeout, ViewConfiguration.getLongPressTimeout());
-            } else if (event.isLongPress()) {
-                launchBackApp();
-            }
-            return trackingBack;
-        }
-        if (!trackingBack || event.getAction() != KeyEvent.ACTION_UP) return false;
-        if (!event.isCanceled() && !backHandled && canLaunchBackApp()) {
-            if (event.getEventTime() - event.getDownTime() >= ViewConfiguration.getLongPressTimeout())
-                launchBackApp();
-            else onBackPressed();
-        }
-        cancelBack();
-        return true;
-    }
-
     @Override public void onBackPressed() {
         if (transitioning) return;
         if (flashlight.lit()) closeFlashlight();
@@ -404,7 +355,7 @@ public final class HomeActivity extends Activity {
     }
 
     void openFlashlight() {
-        cancelHolds();
+        stopCrownHold();
         watch.active(false);
         flashlight.turnOn();
     }
@@ -414,8 +365,7 @@ public final class HomeActivity extends Activity {
         watch.active(hasWindowFocus() && getSystemService(PowerManager.class).isInteractive());
     }
 
-    private void cancelHolds() {
-        cancelBack();
+    private void stopCrownHold() {
         getWindow().getDecorView().removeCallbacks(releaseScreen);
         releaseScreen.run();
     }
@@ -439,7 +389,6 @@ public final class HomeActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && handleBackKey(event)) return true;
         if (crown.key(event)) return true;
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         if (goalValue != null) {
@@ -489,8 +438,7 @@ public final class HomeActivity extends Activity {
     private void closePanel() {
         if (!inPanel()) return;
         session++;
-        unlocked = entering = busy = viewingAppInfo = false;
-        listingApps = choosingBackApp = false;
+        unlocked = entering = busy = viewingAppInfo = listingApps = false;
         editingId = null;
         pending = null;
         digits = "";
@@ -539,7 +487,7 @@ public final class HomeActivity extends Activity {
         panel.removeAllViews();
         previous = back;
         goalValue = null;
-        listingApps = choosingBackApp = false;
+        listingApps = false;
         editingId = null;
         LinearLayout body = layout(true);
         int pad = px(16);
@@ -710,7 +658,6 @@ public final class HomeActivity extends Activity {
         digits = "";
         LinearLayout list = page(getString(R.string.app_name), this::chooseSettings, true);
         row(list, getString(R.string.apps), WHITE, this::apps);
-        row(list, getString(R.string.back_hold), WHITE, this::backAppPage);
         row(list, getString(R.string.watch), WHITE, this::watchPage);
         row(list, getString(R.string.weather), WHITE, this::weatherPage);
         row(list, getString(R.string.step_goal), WHITE, this::goalPage);
@@ -972,27 +919,6 @@ public final class HomeActivity extends Activity {
         }
         if ((request == 5240 || request == 5245) && result == RESULT_OK && data != null && data.getData() != null)
             watch.setPhoto(request, data.getData());
-    }
-
-    private void backAppPage() {
-        if (!unlocked) return;
-        LinearLayout list = page(getString(R.string.back_hold), this::settings, true);
-        choosingBackApp = true;
-        Catalog.App selected = catalog.backApp();
-        backAppRow(list, null, selected == null);
-        if (selected != null) backAppRow(list, selected, true);
-        for (Catalog.App app : catalog.all) {
-            if (app != selected && !catalog.isHidden(app)) backAppRow(list, app, false);
-        }
-    }
-
-    private void backAppRow(LinearLayout list, Catalog.App app, boolean selected) {
-        String name = app == null ? getString(R.string.back_none) : app.label;
-        row(list, selected ? getString(R.string.back_selected, name) : name, selected ? ACCENT : WHITE, () -> {
-            if (!unlocked || !list.isAttachedToWindow() || selected) return;
-            catalog.setBackApp(app);
-            backAppPage();
-        });
     }
 
     private void apps() {
