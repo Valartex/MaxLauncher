@@ -10,6 +10,7 @@ import android.view.*;
 import android.widget.*;
 import android.graphics.*;
 import android.graphics.drawable.*;
+import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -33,6 +34,16 @@ public final class HomeActivity extends Activity {
     private float shadeX,shadeY;
     Weather weather;
     private static final int LOCATION_REQUEST=3, APP_INFO_REQUEST=4;
+    private static final int GRID_PHOTO_REQUEST = 5;
+    private static final String GRID_BACKGROUND = "grid_background";
+    private static final int PHOTO_BACKGROUND = -1;
+    private static final int[] GRID_COLORS = {Color.BLACK, 0xff30343d, 0xff192f60, 0xff173e34};
+    private static final int[] GRID_COLOR_NAMES = {R.string.background_black, R.string.background_graphite,
+            R.string.background_blue, R.string.background_green};
+    private GridPhoto gridPhoto;
+    private Bitmap backgroundPhoto;
+    private LinearLayout backgroundOptions;
+    private boolean pickingBackground, importingBackground;
     private boolean askingLocation, resumeLocation;
     private FrameLayout panel;
     private Badges badges;
@@ -102,6 +113,17 @@ public final class HomeActivity extends Activity {
         panel = findViewById(R.id.panel);
         flashlight = findViewById(R.id.flashlight);
         grid = findViewById(R.id.apps);
+        gridPhoto = new GridPhoto(this);
+        applyGridBackground();
+        catalog.worker.execute(() -> {
+            Bitmap saved = gridPhoto.read();
+            if (saved != null) runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                backgroundPhoto = saved;
+                applyGridBackground();
+                refreshBackgroundOptions();
+            });
+        });
         watch = findViewById(R.id.watch);
         weather = new Weather(this,catalog.prefs,watch::weatherChanged);
         watch.init(this);
@@ -160,13 +182,13 @@ public final class HomeActivity extends Activity {
         shade.dismiss(false);
         finishTransition();
         watch.active(false);
-        if (!askingLocation && !viewingAppInfo) closePanel();
+        if (!askingLocation && !viewingAppInfo && !pickingBackground) closePanel();
         badges.stop();
         super.onPause();
     }
 
     @Override protected void onStop() {
-        if (!viewingAppInfo) closePanel();
+        if (!viewingAppInfo && !pickingBackground) closePanel();
         super.onStop();
     }
 
@@ -439,6 +461,8 @@ public final class HomeActivity extends Activity {
         if (!inPanel()) return;
         session++;
         unlocked = entering = busy = viewingAppInfo = listingApps = false;
+        pickingBackground = false;
+        backgroundOptions = null;
         editingId = null;
         pending = null;
         digits = "";
@@ -486,6 +510,7 @@ public final class HomeActivity extends Activity {
     private LinearLayout page(String heading, Runnable back, boolean scrolling) {
         panel.removeAllViews();
         previous = back;
+        backgroundOptions = null;
         goalValue = null;
         listingApps = false;
         editingId = null;
@@ -658,6 +683,7 @@ public final class HomeActivity extends Activity {
         digits = "";
         LinearLayout list = page(getString(R.string.app_name), this::chooseSettings, true);
         row(list, getString(R.string.apps), WHITE, this::apps);
+        row(list, getString(R.string.grid_background), WHITE, this::backgroundPage);
         row(list, getString(R.string.watch), WHITE, this::watchPage);
         row(list, getString(R.string.weather), WHITE, this::weatherPage);
         row(list, getString(R.string.step_goal), WHITE, this::goalPage);
@@ -674,6 +700,108 @@ public final class HomeActivity extends Activity {
             note(list, getString(R.string.pulse_notice));
         }
         row(list, getString(R.string.change_pin), WHITE, this::showPin);
+    }
+
+    private int gridBackground() {
+        return catalog.prefs.getInt(GRID_BACKGROUND, Color.BLACK);
+    }
+
+    private Drawable photoDrawable() {
+        BitmapDrawable photo = new BitmapDrawable(getResources(), backgroundPhoto);
+        photo.setFilterBitmap(true);
+        return new LayerDrawable(new Drawable[]{photo, new ColorDrawable(0x88000000)});
+    }
+
+    private void applyGridBackground() {
+        int selected = gridBackground();
+        if (selected == PHOTO_BACKGROUND && backgroundPhoto != null) grid.setBackground(photoDrawable());
+        else grid.setBackgroundColor(selected == PHOTO_BACKGROUND ? Color.BLACK : selected);
+    }
+
+    private void backgroundPage() {
+        if (!unlocked) return;
+        LinearLayout list = page(getString(R.string.grid_background), this::settings, true);
+        backgroundOptions = list;
+        int selected = gridBackground();
+        if (selected == PHOTO_BACKGROUND && backgroundPhoto == null) selected = Color.BLACK;
+        for (int i = 0; i < GRID_COLORS.length; i++) {
+            int color = GRID_COLORS[i];
+            GradientDrawable sample = new GradientDrawable();
+            sample.setCornerRadius(px(6));
+            sample.setColor(color);
+            sample.setStroke(px(1), MUTED);
+            backgroundRow(list, GRID_COLOR_NAMES[i], color, color == selected, sample);
+        }
+        if (backgroundPhoto != null) {
+            backgroundRow(list, R.string.background_saved_photo, PHOTO_BACKGROUND,
+                    selected == PHOTO_BACKGROUND, photoDrawable());
+        }
+        TextView selectPhoto = row(list, getString(importingBackground
+                ? R.string.background_importing : R.string.background_choose_photo), ACCENT, this::pickBackgroundPhoto);
+        selectPhoto.setEnabled(!importingBackground);
+    }
+
+    private void backgroundRow(LinearLayout list, int name, int color, boolean selected, Drawable sample) {
+        String caption = getString(name);
+        TextView item = row(list, selected ? getString(R.string.background_selected, caption) : caption,
+                selected ? ACCENT : WHITE, () -> {
+                    if (!unlocked || importingBackground) return;
+                    catalog.prefs.edit().putInt(GRID_BACKGROUND, color).apply();
+                    applyGridBackground();
+                    refreshBackgroundOptions();
+                });
+        sample.setBounds(0, 0, px(28), px(28));
+        item.setCompoundDrawablesRelative(sample, null, null, null);
+    }
+
+    private void refreshBackgroundOptions() {
+        if (backgroundOptions == null) return;
+        int offset = scroll.getScrollY();
+        backgroundPage();
+        restoreScroll(offset);
+    }
+
+    private void pickBackgroundPhoto() {
+        if (!unlocked || pickingBackground || importingBackground) return;
+        pickingBackground = true;
+        Intent choose = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
+        try {
+            startActivityForResult(choose, GRID_PHOTO_REQUEST);
+        } catch (ActivityNotFoundException e) {
+            try {
+                startActivityForResult(choose.setAction(Intent.ACTION_GET_CONTENT), GRID_PHOTO_REQUEST);
+            } catch (ActivityNotFoundException unavailable) {
+                pickingBackground = false;
+                Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private void importBackgroundPhoto(Uri uri) {
+        importingBackground = true;
+        refreshBackgroundOptions();
+        catalog.worker.execute(() -> {
+            Bitmap saved = null;
+            try {
+                saved = gridPhoto.save(uri);
+            } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                // Старый фон остаётся доступен при неудачном импорте.
+            }
+            Bitmap photo = saved;
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                importingBackground = false;
+                if (photo != null) {
+                    backgroundPhoto = photo;
+                    catalog.prefs.edit().putInt(GRID_BACKGROUND, PHOTO_BACKGROUND).apply();
+                    applyGridBackground();
+                } else {
+                    Toast.makeText(this, R.string.photo_error, Toast.LENGTH_SHORT).show();
+                }
+                refreshBackgroundOptions();
+            });
+        });
     }
 
     private void watchPage() {
@@ -912,6 +1040,14 @@ public final class HomeActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == GRID_PHOTO_REQUEST) {
+            boolean canImport = pickingBackground && unlocked;
+            pickingBackground = false;
+            if (canImport && result == RESULT_OK && data != null && data.getData() != null) {
+                importBackgroundPhoto(data.getData());
+            }
+            return;
+        }
         if (request == APP_INFO_REQUEST) {
             viewingAppInfo = false;
             dirty = true;

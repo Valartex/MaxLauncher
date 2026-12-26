@@ -9,8 +9,8 @@ android {
         applicationId 'ru.maxlauncher'
         minSdk 27
         targetSdk 35
-        versionCode 14
-        versionName '1.9.1'
+        versionCode 15
+        versionName '1.10'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
@@ -23,4 +23,9 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
         }
     }
+}
+
+dependencies {
+    implementation 'androidx.exifinterface:exifinterface:1.4.2'
+    compileOnly 'androidx.annotation:annotation:1.8.1'
 }

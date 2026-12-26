@@ -13,6 +13,15 @@
     <string name="save_error">Не удалось сохранить PIN</string>
     <string name="wrong_pin">Неверный PIN</string>
     <string name="apps">Приложения</string>
+    <string name="grid_background">Фон меню приложений</string>
+    <string name="background_black">Чёрный</string>
+    <string name="background_graphite">Графитовый</string>
+    <string name="background_blue">Синий</string>
+    <string name="background_green">Зелёный</string>
+    <string name="background_saved_photo">Моя фотография</string>
+    <string name="background_choose_photo">Выбрать фотографию</string>
+    <string name="background_importing">Загрузка фотографии…</string>
+    <string name="background_selected">✓ %1$s</string>
     <string name="change_pin">Изменить PIN</string>
     <string name="show_app">Показать в меню</string>
     <string name="hide_app">Скрыть из меню</string>
