@@ -2,12 +2,16 @@ package ru.maxlauncher;
 
 import android.bluetooth.*;
 import android.content.*;
+import android.database.ContentObserver;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
+import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.*;
 import android.provider.Settings;
+import android.telephony.SubscriptionManager;
+import android.telephony.TelephonyManager;
 import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
@@ -24,6 +28,7 @@ final class QuickShade extends FrameLayout {
     private final WifiManager wifi;
     private final BluetoothAdapter bluetooth;
     private final AudioManager audio;
+    private final TelephonyManager phone;
     private float unit, downY;
     private boolean closing, sliding;
     private int adjusting=-1;
@@ -38,6 +43,7 @@ final class QuickShade extends FrameLayout {
         BluetoothManager manager=home.getSystemService(BluetoothManager.class);
         bluetooth=manager==null ? null : manager.getAdapter();
         audio=home.getSystemService(AudioManager.class);
+        phone=home.getSystemService(TelephonyManager.class);
         setVisibility(GONE);
         setBackgroundColor(0xff06090e);
         setClickable(true);
@@ -271,20 +277,63 @@ final class QuickShade extends FrameLayout {
         private final int id;
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final String label;
-        private final boolean on;
+        private boolean on;
+        private ContentObserver dataObserver;
 
         Tile(int id) {
             super(home);
             this.id=id;
-            on=enabled(id);
             label=home.getString(TITLES[id]);
             setContentDescription(label);
+            if (id==DATA) updateData();
+            else on=enabled(id);
             setOnClickListener(v -> tap(id));
             setOnLongClickListener(v -> {
                 if (PAGES[id]==null) tap(id);
                 else systemPage(id);
                 return true;
             });
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (id!=DATA) return;
+            ContentObserver observer=new ContentObserver(new Handler(Looper.getMainLooper())) {
+                @Override public void onChange(boolean selfChange, Uri uri) {
+                    if (dataObserver!=this) return;
+                    String key=uri==null ? null : uri.getLastPathSegment();
+                    if (key==null || key.startsWith("mobile_data") || key.equals("multi_sim_data_call")) {
+                        updateData();
+                    }
+                }
+            };
+            try {
+                home.getContentResolver().registerContentObserver(Settings.Global.CONTENT_URI,true,observer);
+                dataObserver=observer;
+            } catch (SecurityException ignored) { }
+            updateData();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            if (dataObserver!=null) {
+                home.getContentResolver().unregisterContentObserver(dataObserver);
+                dataObserver=null;
+            }
+            super.onDetachedFromWindow();
+        }
+
+        private void updateData() {
+            Boolean dataEnabled=null;
+            try {
+                if (phone!=null && SubscriptionManager.getDefaultDataSubscriptionId()>=0) {
+                    dataEnabled=phone.isDataEnabled();
+                }
+            } catch (SecurityException | UnsupportedOperationException | IllegalStateException ignored) { }
+            on=Boolean.TRUE.equals(dataEnabled);
+            String dataState=home.getString(dataEnabled==null ? R.string.data_unavailable
+                    : on ? R.string.data_on : R.string.data_off);
+            setContentDescription(home.getString(R.string.data_description,label,dataState));
+            invalidate();
         }
 
         @Override protected void dispatchSetPressed(boolean pressed) { invalidate(); }

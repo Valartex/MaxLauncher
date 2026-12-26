@@ -78,7 +78,11 @@
     <string name="save">Сохранить</string>
     <string name="wifi">Wi-Fi</string>
     <string name="bluetooth">Bluetooth</string>
-    <string name="data">Моб. сеть</string>
+    <string name="data">Моб. данные</string>
+    <string name="data_on">Включены</string>
+    <string name="data_off">Выключены</string>
+    <string name="data_unavailable">Недоступно</string>
+    <string name="data_description">%1$s. %2$s</string>
     <string name="sound">Звук</string>
     <string name="brightness">Яркость</string>
     <string name="volume">Громкость</string>
